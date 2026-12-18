@@ -90,7 +90,7 @@
 			{#if reqL.loading}
 				<p>...loading (Lazy Evaluation)</p>
 			{/if}
-			<pre>{JSON.stringify(reqL.data, null, 2)}</pre>
+			<pre>{JSON.stringify(reqL.data)}</pre>
 		</div>
 		<div class="column">
 			<button onclick={() => externalRefetchD()}>External Refetch (Derived)</button>
@@ -98,7 +98,7 @@
 			{#if reqD.loading}
 				<p>...loading (Derived)</p>
 			{/if}
-			<pre>{JSON.stringify(reqD.data, null, 2)}</pre>
+			<pre>{JSON.stringify(reqD.data)}</pre>
 		</div>
 		<div class="column">
 			<button onclick={() => externalRefetchE()}>External Refetch (Effect)</button>
@@ -106,18 +106,25 @@
 			{#if reqE.loading}
 				<p>...loading (Effect)</p>
 			{/if}
-			<pre>{JSON.stringify(reqE.data, null, 2)}</pre>
+			<pre>{JSON.stringify(reqE.data)}</pre>
 		</div>
 	</div>
 </div>
 
 <style>
 	.row {
-		display: flex;
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+		gap: 1rem;
 	}
 
 	.column {
-		flex: 33%;
+		min-width: 0;
+	}
+
+	pre {
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
 	}
 
 	.btn {
