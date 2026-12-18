@@ -1,17 +1,10 @@
 allowBuilds:
   esbuild: false
 catalog:
-  vite: npm:@voidzero-dev/vite-plus-core@1.4.0
-  vitest: 5.0.5
-  vite-plus: 1.4.0
-  '@vitest/coverage-v8': 5.0.5
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.4000
+  vitest: 5.1.2
+  vite-plus: 1.11.0
+  '@vitest/coverage-v8': 5.1.2
 overrides:
   vite@*: 'catalog:'
   vitest@*: 'catalog:'
-peerDependencyRules:
-  allowAny:
-    - vite
-    - vitest
-  allowedVersions:
-    vite: '*'
-    vitest: '*'
