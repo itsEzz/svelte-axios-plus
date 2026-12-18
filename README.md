@@ -90,7 +90,7 @@ The main function to execute HTTP requests.
 - `url|config` - String URL or axios [request config](https://github.com/axios/axios#request-config)
 - `options` - Configuration object
   - `manual` (default `false`) - Controls automatic request execution on component render. Use the `refetch` function returned when invoking `axiosPlus` to execute the request manually.
-  - `useCache` (default `true`) - Enables/disables request caching. It doesn't affect the `refetch` function returned by `axiosPlus`.
+  - `useCache` (default `true` in browsers, `false` on the server) - Enables/disables request caching. It doesn't affect the `refetch` function returned by `axiosPlus`.
   - `autoCancel` (default `true`) - Controls automatic cancellation of pending requests
 
 > [!IMPORTANT]  
@@ -121,8 +121,8 @@ Default values:
 
 - `axios` - `StaticAxios` instance
 - `cache` - `new LRUCache({ max: 500, ttl: 1000 * 60 })`
-- `defaultOptions` - `{manual: false, useCache: true, autoCancel: true}`
-- `defaultLoadOptions` - `{useCache: true}`
+- `defaultOptions` - `{manual: false, autoCancel: true}`; `useCache` defaults to `true` in browsers and `false` on the server
+- `defaultLoadOptions` - `useCache` defaults to `true` in browsers and `false` on the server
 
 ### configure(options?) <!-- omit in toc -->
 
@@ -150,7 +150,7 @@ Performs a one-time request with optional caching.
 #### Parameters <!-- omit in toc -->
 
 - `url|config` - String URL or axios [request config](https://github.com/axios/axios#request-config)
-- `options.useCache` (default `true`) - Enables/disables request caching
+- `options.useCache` (default `true` in browsers, `false` on the server) - Enables/disables request caching
 
 #### Returns <!-- omit in toc -->
 
@@ -208,8 +208,8 @@ Unless provided via the `configure` function, `svelte-axios-plus` uses the follo
 
 - `axios` - `StaticAxios` instance
 - `cache` - `new LRUCache({ max: 500, ttl: 1000 * 60 })`
-- `defaultOptions` - `{manual: false, useCache: true, autoCancel: true}`
-- `defaultLoadOptions` - `{useCache: true}`
+- `defaultOptions` - `{manual: false, autoCancel: true}`; `useCache` defaults to `true` in browsers and `false` on the server
+- `defaultLoadOptions` - `useCache` defaults to `true` in browsers and `false` on the server
 
 These defaults may not suit your needs, for example:
 
@@ -335,6 +335,8 @@ We can call the cancellation programmatically or via controls.
 ### Server Side Rendering <!-- omit in toc -->
 
 For server-side requests containing sensitive data like API keys, use the async `load` function instead of `axiosPlus`. This integrates with SvelteKit's server-side data loading pattern.
+
+Caching is disabled by default on the server to prevent a module-level cache from sharing responses between requests. You can explicitly enable caching for data that is safe to share with `useCache: true`. For user-specific data, use a request-scoped `makeAxiosPlus` instance if caching is needed.
 
 In Svelte you can load data for your page via the `+page.server.ts` file. The logic inside that file is only executed on the server. You can read more about that topic over [here](https://kit.svelte.dev/docs/routing#page).
 

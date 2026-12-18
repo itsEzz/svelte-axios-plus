@@ -206,6 +206,35 @@ describe('load', () => {
 		expect(load).not.toThrow();
 	});
 
+	it('should disable caching by default on the server while allowing explicit opt-in', async () => {
+		vi.stubGlobal('window', undefined);
+		try {
+			const mockAxios = createMockAxios();
+			const serverInstance = makeAxiosPlus({ axios: mockAxios.axios });
+
+			expect(serverInstance.getConfig().defaultOptions.useCache).toBe(false);
+			expect(serverInstance.getConfig().defaultLoadOptions.useCache).toBe(false);
+
+			await serverInstance.load('test');
+			await serverInstance.load('test');
+
+			expect(mockAxios.adapter).toHaveBeenCalledTimes(2);
+
+			const cachedAxios = createMockAxios();
+			const cachedInstance = makeAxiosPlus({
+				axios: cachedAxios.axios,
+				defaultLoadOptions: { useCache: true }
+			});
+
+			await cachedInstance.load('test');
+			await cachedInstance.load('test');
+
+			expect(cachedAxios.adapter).toHaveBeenCalledTimes(1);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
 	describe('cache enabled', () => {
 		it('should return cached data', async () => {
 			const mockAxios = createMockAxios();

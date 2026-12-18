@@ -159,8 +159,8 @@ export interface AxiosPlus {
 	 * Default values:
 	 * - cache: new LRUCache({ max: 500, ttl: 1000 * 60 })
 	 * - axios: StaticAxios instance
-	 * - defaultOptions: { manual: false, useCache: true, autoCancel: true }
-	 * - defaultLoadOptions: { useCache: true }
+	 * - defaultOptions: { manual: false, autoCancel: true }; useCache is true in browsers and false on the server
+	 * - defaultLoadOptions: useCache is true in browsers and false on the server
 	 *
 	 * @returns {void}
 	 *
@@ -218,6 +218,14 @@ const DEFAULT_OPTIONS: AxiosPlusOptions = {
 const DEFAULT_LOAD_OPTIONS: RefetchOptions = {
 	useCache: true
 };
+
+function getDefaultOptions(): AxiosPlusOptions {
+	return { ...DEFAULT_OPTIONS, useCache: typeof window !== 'undefined' };
+}
+
+function getDefaultLoadOptions(): RefetchOptions {
+	return { ...DEFAULT_LOAD_OPTIONS, useCache: typeof window !== 'undefined' };
+}
 
 const actions: Record<string, string> = {
 	REQUEST_START: 'REQUEST_START',
@@ -301,8 +309,8 @@ export function makeAxiosPlus(configureOptions?: ConfigureOptions): AxiosPlus {
 	function resetConfigure(): void {
 		cache = new LRUCache({ max: 500, ttl: 1000 * 60 });
 		axiosInstance = StaticAxios;
-		defaultOptions = DEFAULT_OPTIONS;
-		defaultLoadOptions = DEFAULT_LOAD_OPTIONS;
+		defaultOptions = getDefaultOptions();
+		defaultLoadOptions = getDefaultLoadOptions();
 	}
 
 	function configure(options: ConfigureOptions = {}): void {
@@ -315,11 +323,11 @@ export function makeAxiosPlus(configureOptions?: ConfigureOptions): AxiosPlus {
 		}
 
 		if (options.defaultOptions !== undefined) {
-			defaultOptions = { ...DEFAULT_OPTIONS, ...options.defaultOptions };
+			defaultOptions = { ...getDefaultOptions(), ...options.defaultOptions };
 		}
 
 		if (options.defaultLoadOptions !== undefined) {
-			defaultLoadOptions = { ...DEFAULT_LOAD_OPTIONS, ...options.defaultLoadOptions };
+			defaultLoadOptions = { ...getDefaultLoadOptions(), ...options.defaultLoadOptions };
 		}
 	}
 
