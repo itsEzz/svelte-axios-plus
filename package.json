@@ -1,6 +1,6 @@
 {
 	"name": "svelte-axios-plus",
-	"version": "2.0.0",
+	"version": "2.1.0",
 	"description": "A Svelte-optimized Axios wrapper that provides reactive request handling, built-in caching, and simplified state management for HTTP requests.",
 	"license": "MIT",
 	"author": "Adrian Gast",
