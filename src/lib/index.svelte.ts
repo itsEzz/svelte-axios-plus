@@ -29,10 +29,12 @@ export interface AxiosPlusOptions {
 	manual?: boolean;
 	useCache?: boolean;
 	autoCancel?: boolean;
+	cacheUnsafeMethods?: boolean;
 }
 
 export interface RefetchOptions {
 	useCache?: boolean;
+	cacheUnsafeMethods?: boolean;
 }
 
 export interface ConfigureOptions {
@@ -63,8 +65,9 @@ export interface AxiosPlus {
 	 * @param {(AxiosRequestConfig<TBody> | string | (() => AxiosRequestConfig<TBody> | string))} _config - Request configuration
 	 * @param {(AxiosPlusOptions | (() => AxiosPlusOptions))} [_options] - Request options
 	 * @param {boolean} [_options.manual] - If true, requests won't fire automatically
-	 * @param {boolean} [_options.useCache] - If true, enables response caching
+	 * @param {boolean} [_options.useCache] - If true, enables caching for GET and HEAD requests; any provided body must be serializable
 	 * @param {boolean} [_options.autoCancel] - If true, cancels pending requests
+	 * @param {boolean} [_options.cacheUnsafeMethods] - If true, also caches non-GET/HEAD methods with serializable bodies
 	 * @returns {AxiosPlusResult<TResponse, TBody, TError>} Object containing:
 	 *   - req: Current request state (loading, data, error, response)
 	 *   - refetch: Function to re-execute the request
@@ -90,7 +93,8 @@ export interface AxiosPlus {
 	 *
 	 * @param {(AxiosRequestConfig<TBody> | string)} config - Request configuration or URL
 	 * @param {RefetchOptions} [options] - Configuration options object
-	 * @param {boolean} [options.useCache] - If true, enables response caching
+	 * @param {boolean} [options.useCache] - If true, enables caching for GET and HEAD requests; any provided body must be serializable
+	 * @param {boolean} [options.cacheUnsafeMethods] - If true, also caches non-GET/HEAD methods with serializable bodies
 	 * @returns {Promise<LoadResult<TResponse, TBody, TError>>} Object containing:
 	 *   - data: Response data if request succeeded
 	 *   - error: Error object if request failed
@@ -123,10 +127,12 @@ export interface AxiosPlus {
 	 * @param {(LRUCache<CacheKey, CacheValue> | false)} [options.cache] - LRU cache instance or false to disable caching
 	 * @param {AxiosPlusOptions} [options.defaultOptions] - Default options for all requests
 	 * @param {boolean} [options.defaultOptions.manual] - If true, requests won't fire automatically
-	 * @param {boolean} [options.defaultOptions.useCache] - If true, enables response caching
+	 * @param {boolean} [options.defaultOptions.useCache] - If true, enables caching for GET and HEAD requests; any provided body must be serializable
 	 * @param {boolean} [options.defaultOptions.autoCancel] - If true, cancels pending requests
+	 * @param {boolean} [options.defaultOptions.cacheUnsafeMethods] - If true, also caches non-GET/HEAD methods with serializable bodies
 	 * @param {RefetchOptions} [options.defaultLoadOptions] - Default options for load function
-	 * @param {boolean} [options.defaultLoadOptions.useCache] - If true, enables caching for load calls
+	 * @param {boolean} [options.defaultLoadOptions.useCache] - If true, enables caching for GET and HEAD requests; any provided body must be serializable
+	 * @param {boolean} [options.defaultLoadOptions.cacheUnsafeMethods] - If true, also caches non-GET/HEAD methods with serializable bodies
 	 * @returns {void}
 	 *
 	 * @example
@@ -159,8 +165,8 @@ export interface AxiosPlus {
 	 * Default values:
 	 * - cache: new LRUCache({ max: 500, ttl: 1000 * 60 })
 	 * - axios: StaticAxios instance
-	 * - defaultOptions: { manual: false, autoCancel: true }; useCache is true in browsers and false on the server
-	 * - defaultLoadOptions: useCache is true in browsers and false on the server
+	 * - defaultOptions: { manual: false, autoCancel: true, cacheUnsafeMethods: false }; useCache is true in browsers and false on the server
+	 * - defaultLoadOptions: { cacheUnsafeMethods: false }; useCache is true in browsers and false on the server
 	 *
 	 * @returns {void}
 	 *
@@ -212,11 +218,13 @@ interface Action<TResponse = unknown, TBody = unknown, TError = unknown> {
 const DEFAULT_OPTIONS: AxiosPlusOptions = {
 	manual: false,
 	useCache: true,
-	autoCancel: true
+	autoCancel: true,
+	cacheUnsafeMethods: false
 };
 
 const DEFAULT_LOAD_OPTIONS: RefetchOptions = {
-	useCache: true
+	useCache: true,
+	cacheUnsafeMethods: false
 };
 
 function getDefaultOptions(): AxiosPlusOptions {
@@ -244,11 +252,50 @@ function isEvent(obj: unknown): boolean {
 	return obj instanceof Event;
 }
 
-function createCacheKey(config: AxiosRequestConfig): string {
-	const cleanedConfig = { ...config };
-	delete cleanedConfig.cancelToken;
+function createCacheKey(config: AxiosRequestConfig, axiosInstance: AxiosInstance): string {
+	const requestConfig = { ...config };
+	delete requestConfig.cancelToken;
+	delete requestConfig.signal;
+	const normalize = (value: unknown) =>
+		typeof URLSearchParams !== 'undefined' && value instanceof URLSearchParams
+			? value.toString()
+			: value;
 
-	return JSON.stringify(cleanedConfig);
+	return JSON.stringify({
+		defaults: axiosInstance.defaults,
+		config: {
+			...requestConfig,
+			params: normalize(requestConfig.params),
+			data: normalize(requestConfig.data)
+		}
+	});
+}
+
+function isCacheableBody(data: unknown): boolean {
+	if (
+		data === undefined ||
+		data === null ||
+		typeof data === 'string' ||
+		typeof data === 'number' ||
+		typeof data === 'boolean' ||
+		(typeof URLSearchParams !== 'undefined' && data instanceof URLSearchParams)
+	)
+		return true;
+
+	if (typeof data !== 'object') return false;
+
+	const prototype = Object.getPrototypeOf(data);
+	return Array.isArray(data) || prototype === Object.prototype || prototype === null;
+}
+
+function shouldCache(config: AxiosRequestConfig, options: RefetchOptions): boolean {
+	const method = (config.method ?? 'get').toLowerCase();
+	const safeMethod = method === 'get' || method === 'head';
+	return (
+		options.useCache === true &&
+		isCacheableBody(config.data) &&
+		(safeMethod || options.cacheUnsafeMethods === true)
+	);
 }
 
 function configToObject(
@@ -279,10 +326,12 @@ function optionsToObject(
  * @param {(LRUCache<CacheKey, CacheValue> | false)} [configureOptions.cache] - LRU cache instance or false to disable caching
  * @param {AxiosPlusOptions} [configureOptions.defaultOptions] - Default options for all requests
  * @param {boolean} [configureOptions.defaultOptions.manual] - If true, requests won't fire automatically
- * @param {boolean} [configureOptions.defaultOptions.useCache] - If true, enables response caching
+ * @param {boolean} [configureOptions.defaultOptions.useCache] - If true, enables caching for GET and HEAD requests; any provided body must be serializable
  * @param {boolean} [configureOptions.defaultOptions.autoCancel] - If true, cancels pending requests
+ * @param {boolean} [configureOptions.defaultOptions.cacheUnsafeMethods] - If true, also caches non-GET/HEAD methods with serializable bodies
  * @param {RefetchOptions} [configureOptions.defaultLoadOptions] - Default options for load function
- * @param {boolean} [configureOptions.defaultLoadOptions.useCache] - If true, enables caching for load calls
+ * @param {boolean} [configureOptions.defaultLoadOptions.useCache] - If true, enables caching for GET and HEAD requests; any provided body must be serializable
+ * @param {boolean} [configureOptions.defaultLoadOptions.cacheUnsafeMethods] - If true, also caches non-GET/HEAD methods with serializable bodies
  * @returns {AxiosPlus} Configured axios-plus instance with methods:
  *   - configure: Update instance configuration
  *   - resetConfigure: Reset to default configuration
@@ -358,12 +407,16 @@ export function makeAxiosPlus(configureOptions?: ConfigureOptions): AxiosPlus {
 		getConfig
 	});
 
-	function tryStoreInCache(config: AxiosRequestConfig, response: AxiosResponse): void {
-		if (!cache) {
+	function tryStoreInCache(
+		config: AxiosRequestConfig,
+		response: AxiosResponse,
+		options: RefetchOptions
+	): void {
+		if (!cache || !shouldCache(config, options)) {
 			return;
 		}
 
-		const cacheKey = createCacheKey(config);
+		const cacheKey = createCacheKey(config, axiosInstance);
 
 		const { config: _config, request: _request, ...responseForCache } = response;
 
@@ -416,14 +469,14 @@ export function makeAxiosPlus(configureOptions?: ConfigureOptions): AxiosPlus {
 
 	function tryGetFromCache<TResponse, TBody, TError>(
 		config: AxiosRequestConfig,
-		options: AxiosPlusOptions,
+		options: RefetchOptions,
 		state?: RequestState<TResponse, TBody, TError>
 	): AxiosResponse<TResponse, TBody> | void {
-		if (!cache || !options.useCache) {
+		if (!cache || !shouldCache(config, options)) {
 			return;
 		}
 
-		const cacheKey = createCacheKey(config);
+		const cacheKey = createCacheKey(config, axiosInstance);
 		const response = cache.get(cacheKey) as AxiosResponse<TResponse, TBody> | undefined;
 
 		if (response && state) {
@@ -435,14 +488,15 @@ export function makeAxiosPlus(configureOptions?: ConfigureOptions): AxiosPlus {
 
 	async function executeRequest<TResponse, TBody, TError>(
 		config: AxiosRequestConfig,
-		state: RequestState<TResponse, TBody, TError>
+		state: RequestState<TResponse, TBody, TError>,
+		options: RefetchOptions
 	): Promise<AxiosResponse<TResponse, TBody>> {
 		try {
 			updateState(state, { type: actions.REQUEST_START });
 
 			const response = await axiosInstance(config);
 
-			tryStoreInCache(config, response);
+			tryStoreInCache(config, response, options);
 
 			updateState(state, { type: actions.REQUEST_END, payload: response });
 
@@ -466,7 +520,7 @@ export function makeAxiosPlus(configureOptions?: ConfigureOptions): AxiosPlus {
 		options: AxiosPlusOptions,
 		state: RequestState<TResponse, TBody, TError>
 	): Promise<AxiosResponse<TResponse, TBody>> {
-		return tryGetFromCache(config, options, state) || executeRequest(config, state);
+		return tryGetFromCache(config, options, state) || executeRequest(config, state, options);
 	}
 
 	async function load<TResponse, TBody, TError>(
@@ -481,9 +535,7 @@ export function makeAxiosPlus(configureOptions?: ConfigureOptions): AxiosPlus {
 		}
 		try {
 			const response = await axiosInstance(config);
-			if (options.useCache) {
-				tryStoreInCache(config, response);
-			}
+			tryStoreInCache(config, response, options);
 			return { data: response.data, error: null, response: response };
 		} catch (err) {
 			return { data: undefined, error: err as AxiosError<TError, TBody>, response: undefined };

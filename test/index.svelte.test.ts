@@ -1,4 +1,9 @@
-import StaticAxios, { AxiosHeaders, type AxiosAdapter, type AxiosResponse } from 'axios';
+import StaticAxios, {
+	AxiosHeaders,
+	CanceledError,
+	type AxiosAdapter,
+	type AxiosResponse
+} from 'axios';
 import { LRUCache } from 'lru-cache';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import axiosPlus, {
@@ -33,15 +38,25 @@ function createMockAxios() {
 const defaultConfig = {
 	axios: StaticAxios,
 	cache: new LRUCache({ max: 500, ttl: 1000 * 60 }),
-	defaultOptions: { manual: false, useCache: true, autoCancel: true },
-	defaultLoadOptions: { useCache: true }
+	defaultOptions: {
+		manual: false,
+		useCache: true,
+		autoCancel: true,
+		cacheUnsafeMethods: false
+	},
+	defaultLoadOptions: { useCache: true, cacheUnsafeMethods: false }
 };
 
 let testConfig = {
 	axios: createMockAxios().axios,
 	cache: new LRUCache({ max: 5, ttl: 1000 * 60 }),
-	defaultOptions: { manual: true, useCache: false, autoCancel: false },
-	defaultLoadOptions: { useCache: false }
+	defaultOptions: {
+		manual: true,
+		useCache: false,
+		autoCancel: false,
+		cacheUnsafeMethods: false
+	},
+	defaultLoadOptions: { useCache: false, cacheUnsafeMethods: false }
 };
 
 beforeEach(() => {
@@ -49,8 +64,13 @@ beforeEach(() => {
 	testConfig = {
 		axios: createMockAxios().axios,
 		cache: new LRUCache({ max: 5, ttl: 1000 * 60 }),
-		defaultOptions: { manual: true, useCache: false, autoCancel: false },
-		defaultLoadOptions: { useCache: false }
+		defaultOptions: {
+			manual: true,
+			useCache: false,
+			autoCancel: false,
+			cacheUnsafeMethods: false
+		},
+		defaultLoadOptions: { useCache: false, cacheUnsafeMethods: false }
 	};
 });
 
@@ -84,7 +104,12 @@ describe('makeAxiosPlus', () => {
 	});
 
 	it('should accept default options', () => {
-		const defaultOptions = { manual: true, useCache: false, autoCancel: false };
+		const defaultOptions = {
+			manual: true,
+			useCache: false,
+			autoCancel: false,
+			cacheUnsafeMethods: false
+		};
 
 		const axiosPlusTest = makeAxiosPlus({
 			defaultOptions: defaultOptions
@@ -96,7 +121,7 @@ describe('makeAxiosPlus', () => {
 	});
 
 	it('should accept default load options', () => {
-		const defaultLoadOptions = { useCache: false };
+		const defaultLoadOptions = { useCache: false, cacheUnsafeMethods: false };
 
 		const axiosPlusTest = makeAxiosPlus({
 			defaultLoadOptions: defaultLoadOptions
@@ -240,10 +265,12 @@ describe('load', () => {
 			const mockAxios = createMockAxios();
 			configure({ axios: mockAxios.axios });
 
-			await load('test');
-			await load('test');
+			const first = await load('test');
+			const second = await load('test');
 
 			expect(mockAxios.adapter).toHaveBeenCalledTimes(1);
+			expect(first.data).toBe('whatever');
+			expect(second.data).toBe('whatever');
 		});
 
 		it('should not return cached data after expiration', async () => {
@@ -258,6 +285,79 @@ describe('load', () => {
 			await load('test');
 
 			expect(mockAxios.adapter).toHaveBeenCalledTimes(2);
+		});
+
+		it('should distinguish URLSearchParams values in cache keys', async () => {
+			const mockAxios = createMockAxios();
+			const instance = makeAxiosPlus({ axios: mockAxios.axios });
+
+			await instance.load({ url: 'test', params: new URLSearchParams({ id: '1' }) });
+			await instance.load({ url: 'test', params: new URLSearchParams({ id: '2' }) });
+			await instance.load({ url: 'test', params: new URLSearchParams({ id: '1' }) });
+
+			expect(mockAxios.adapter).toHaveBeenCalledTimes(2);
+		});
+
+		it('should include Axios defaults in cache keys', async () => {
+			const mockAxios = createMockAxios();
+			const instance = makeAxiosPlus({ axios: mockAxios.axios });
+
+			mockAxios.axios.defaults.baseURL = 'https://one.example';
+			await instance.load('/items');
+			mockAxios.axios.defaults.baseURL = 'https://two.example';
+			await instance.load('/items');
+
+			expect(mockAxios.adapter).toHaveBeenCalledTimes(2);
+		});
+
+		it('should cache GET requests with and without request bodies', async () => {
+			const mockAxios = createMockAxios();
+			const instance = makeAxiosPlus({ axios: mockAxios.axios });
+
+			await instance.load({ url: 'test', method: 'get' });
+			await instance.load({ url: 'test', method: 'get' });
+			await instance.load({ url: 'test', method: 'get', data: { id: 1 } });
+			await instance.load({ url: 'test', method: 'get', data: { id: 2 } });
+			await instance.load({ url: 'test', method: 'get', data: { id: 1 } });
+
+			expect(mockAxios.adapter).toHaveBeenCalledTimes(3);
+		});
+
+		it('should cache unsafe methods only when explicitly enabled', async () => {
+			const mockAxios = createMockAxios();
+			const instance = makeAxiosPlus({ axios: mockAxios.axios });
+
+			await instance.load({ url: 'test', method: 'post', data: { id: 1 } });
+			await instance.load({ url: 'test', method: 'post', data: { id: 1 } });
+
+			expect(mockAxios.adapter).toHaveBeenCalledTimes(2);
+
+			const cachedAxios = createMockAxios();
+			const cachedInstance = makeAxiosPlus({
+				axios: cachedAxios.axios,
+				defaultLoadOptions: { useCache: true, cacheUnsafeMethods: true }
+			});
+
+			await cachedInstance.load({ url: 'test', method: 'post', data: { id: 1 } });
+			await cachedInstance.load({ url: 'test', method: 'post', data: { id: 2 } });
+			await cachedInstance.load({ url: 'test', method: 'post', data: { id: 1 } });
+			await cachedInstance.load({
+				url: 'test',
+				method: 'post',
+				data: new URLSearchParams({ id: '1' })
+			});
+			await cachedInstance.load({
+				url: 'test',
+				method: 'post',
+				data: new URLSearchParams({ id: '2' })
+			});
+			await cachedInstance.load({
+				url: 'test',
+				method: 'post',
+				data: new URLSearchParams({ id: '1' })
+			});
+
+			expect(cachedAxios.adapter).toHaveBeenCalledTimes(4);
 		});
 	});
 
@@ -353,6 +453,77 @@ describe('axiosPlus', () => {
 			expect(cancel).toBeInstanceOf(Function);
 			expect(reset).toBeInstanceOf(Function);
 		});
+		cleanup();
+	});
+
+	it('should update state on refetch and reset it', async () => {
+		const instance = makeAxiosPlus({ axios: createMockAxios().axios, cache: false });
+		let result: ReturnType<typeof axiosPlus> | undefined;
+
+		const cleanup = $effect.root(() => {
+			result = instance('test', { manual: true });
+			flushSync();
+		});
+
+		await result!.refetch();
+
+		expect(result!.req.data).toBe('whatever');
+		expect(result!.req.error).toBeNull();
+		expect(result!.req.response).toBeDefined();
+
+		result!.reset();
+
+		expect(result!.req.data).toBeUndefined();
+		expect(result!.req.error).toBeNull();
+		expect(result!.req.response).toBeUndefined();
+		expect(result!.req.loading).toBe(false);
+		cleanup();
+	});
+
+	it('should stop loading when a request is cancelled', async () => {
+		const adapter = vi.fn<AxiosAdapter>(
+			(config) =>
+				new Promise<AxiosResponse>((_resolve, reject) => {
+					config.signal?.addEventListener?.('abort', () => reject(new CanceledError()), {
+						once: true
+					});
+				})
+		);
+		const instance = makeAxiosPlus({
+			axios: StaticAxios.create({ adapter }),
+			cache: false
+		});
+		let result: ReturnType<typeof axiosPlus> | undefined;
+
+		const cleanup = $effect.root(() => {
+			result = instance('test', { manual: true });
+			flushSync();
+		});
+
+		const pending = result!.refetch();
+		await vi.waitFor(() => expect(adapter).toHaveBeenCalledOnce());
+		result!.cancel();
+
+		await expect(pending).rejects.toBeInstanceOf(CanceledError);
+		await vi.waitFor(() => expect(result!.req.loading).toBe(false));
+		expect(result!.req.error).toBeNull();
+		cleanup();
+	});
+
+	it('should not cache refetch responses when refetch caching is disabled', async () => {
+		const mockAxios = createMockAxios();
+		const instance = makeAxiosPlus({ axios: mockAxios.axios });
+		let result: ReturnType<typeof axiosPlus> | undefined;
+
+		const cleanup = $effect.root(() => {
+			result = instance('test', { manual: true });
+			flushSync();
+		});
+
+		await result!.refetch();
+		await instance.load('test');
+
+		expect(mockAxios.adapter).toHaveBeenCalledTimes(2);
 		cleanup();
 	});
 });

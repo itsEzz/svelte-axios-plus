@@ -90,8 +90,9 @@ The main function to execute HTTP requests.
 - `url|config` - String URL or axios [request config](https://github.com/axios/axios#request-config)
 - `options` - Configuration object
   - `manual` (default `false`) - Controls automatic request execution on component render. Use the `refetch` function returned when invoking `axiosPlus` to execute the request manually.
-  - `useCache` (default `true` in browsers, `false` on the server) - Enables/disables request caching. It doesn't affect the `refetch` function returned by `axiosPlus`.
+  - `useCache` (default `true` in browsers, `false` on the server) - Enables/disables caching for GET and HEAD requests, with or without a body. Any provided body must be serializable. It doesn't affect the `refetch` function returned by `axiosPlus`.
   - `autoCancel` (default `true`) - Controls automatic cancellation of pending requests
+  - `cacheUnsafeMethods` (default `false`) - Also cache non-GET/HEAD methods with serializable request bodies when `useCache` is enabled
 
 > [!IMPORTANT]  
 > Default caching behavior can interfere with test isolation. See [testing](#testing) section.
@@ -107,7 +108,8 @@ An object with the following properties
   - `response` - Complete [success response](https://github.com/axios/axios#response-schema) object
 - `refetch(configOverride?, options?)` - Manual request execution
   - `config` - Same `config` object as `axios`, which is _shallow-merged_ with the config object provided when invoking `axiosPlus`.
-  - `options.useCache` (default `false`) - Enables/disables request caching
+  - `options.useCache` (default `false`) - Enables/disables caching for GET and HEAD requests, with or without a body. Any provided body must be serializable.
+  - `options.cacheUnsafeMethods` (default `false`) - Also cache non-GET/HEAD methods with serializable request bodies when `useCache` is enabled
   - **Returns**: A promise containing the response. If the request is unsuccessful, the promise rejects and the rejection must be handled manually.
 - `cancel()` - Cancels pending requests
 - `reset(force?)` - Resets the request state to its initial state
@@ -121,8 +123,8 @@ Default values:
 
 - `axios` - `StaticAxios` instance
 - `cache` - `new LRUCache({ max: 500, ttl: 1000 * 60 })`
-- `defaultOptions` - `{manual: false, autoCancel: true}`; `useCache` defaults to `true` in browsers and `false` on the server
-- `defaultLoadOptions` - `useCache` defaults to `true` in browsers and `false` on the server
+- `defaultOptions` - `{manual: false, autoCancel: true, cacheUnsafeMethods: false}`; `useCache` defaults to `true` in browsers and `false` on the server
+- `defaultLoadOptions` - `{cacheUnsafeMethods: false}`; `useCache` defaults to `true` in browsers and `false` on the server
 
 ### configure(options?) <!-- omit in toc -->
 
@@ -134,10 +136,12 @@ Configures the `axiosPlus` instance with custom options.
 - `options.cache` - [LRU cache](https://github.com/isaacs/node-lru-cache) instance or false to disable caching
 - `options.defaultOptions` - Default options for all requests. It will be merged with the out of the box default options.
   - `manual` - Controls automatic request execution on component render. Use the `refetch` function returned when invoking `axiosPlus` to execute the request manually.
-  - `useCache` - Enables/disables request caching. It doesn't affect the `refetch` function returned by `axiosPlus`.
+  - `useCache` - Enables/disables caching for GET and HEAD requests, with or without a body. Any provided body must be serializable. It doesn't affect the `refetch` function returned by `axiosPlus`.
   - `autoCancel` - Controls automatic cancellation of pending requests
+  - `cacheUnsafeMethods` - Also cache non-GET/HEAD methods with serializable request bodies when `useCache` is enabled
 - `options.defaultLoadOptions` - Default options for `load` function
-  - `useCache` - Enables/disables request caching
+  - `useCache` - Enables/disables caching for GET and HEAD requests, with or without a body. Any provided body must be serializable.
+  - `cacheUnsafeMethods` - Also cache non-GET/HEAD methods with serializable request bodies when `useCache` is enabled
 
 ### clearCache() <!-- omit in toc -->
 
@@ -150,7 +154,8 @@ Performs a one-time request with optional caching.
 #### Parameters <!-- omit in toc -->
 
 - `url|config` - String URL or axios [request config](https://github.com/axios/axios#request-config)
-- `options.useCache` (default `true` in browsers, `false` on the server) - Enables/disables request caching
+- `options.useCache` (default `true` in browsers, `false` on the server) - Enables/disables caching for GET and HEAD requests, with or without a body. Any provided body must be serializable.
+- `options.cacheUnsafeMethods` (default `false`) - Also cache non-GET/HEAD methods with serializable request bodies when `useCache` is enabled
 
 #### Returns <!-- omit in toc -->
 
@@ -183,10 +188,12 @@ Creates a new `axiosPlus` instance with optional initial configuration.
 - `configureOptions.cache` - [LRU cache](https://github.com/isaacs/node-lru-cache) instance or false to disable caching
 - `configureOptions.defaultOptions` - Default options for all requests. It will be merged with the out of the box default options.
   - `manual` - Controls automatic request execution on component render. Use the `refetch` function returned when invoking `axiosPlus` to execute the request manually.
-  - `useCache` - Enables/disables request caching. It doesn't affect the `refetch` function returned by `axiosPlus`.
+  - `useCache` - Enables/disables caching for GET and HEAD requests, with or without a body. Any provided body must be serializable. It doesn't affect the `refetch` function returned by `axiosPlus`.
   - `autoCancel` - Controls automatic cancellation of pending requests
+  - `cacheUnsafeMethods` - Also cache non-GET/HEAD methods with serializable request bodies when `useCache` is enabled
 - `configureOptions.defaultLoadOptions` - Default options for `load` function
-  - `useCache` - Enables/disables request caching
+  - `useCache` - Enables/disables caching for GET and HEAD requests, with or without a body. Any provided body must be serializable.
+  - `cacheUnsafeMethods` - Also cache non-GET/HEAD methods with serializable request bodies when `useCache` is enabled
 
 #### Returns <!-- omit in toc -->
 
@@ -208,8 +215,8 @@ Unless provided via the `configure` function, `svelte-axios-plus` uses the follo
 
 - `axios` - `StaticAxios` instance
 - `cache` - `new LRUCache({ max: 500, ttl: 1000 * 60 })`
-- `defaultOptions` - `{manual: false, autoCancel: true}`; `useCache` defaults to `true` in browsers and `false` on the server
-- `defaultLoadOptions` - `useCache` defaults to `true` in browsers and `false` on the server
+- `defaultOptions` - `{manual: false, autoCancel: true, cacheUnsafeMethods: false}`; `useCache` defaults to `true` in browsers and `false` on the server
+- `defaultLoadOptions` - `{cacheUnsafeMethods: false}`; `useCache` defaults to `true` in browsers and `false` on the server
 
 These defaults may not suit your needs, for example:
 
